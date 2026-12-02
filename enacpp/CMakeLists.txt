@@ -84,6 +84,9 @@ target_link_libraries(ena_trace PRIVATE ena)
 # file's B, to locate the heliopause where the region codes cannot (the low-latitude heliotail).
 add_executable(ena_fieldtopo apps/ena_fieldtopo.cpp)
 target_link_libraries(ena_fieldtopo PRIVATE ena)
+# The regions as ena_run sees them, and the cells the line-of-sight integration uses (Tecplot).
+add_executable(ena_regions apps/ena_regions.cpp)
+target_link_libraries(ena_regions PRIVATE ena)
 # The same on the original BATS-R-US grid, from the MHD .plt file; with --ena-config, the ENA grid's
 # heliosheath cells classified through the native field (the ENA library reads the run configuration).
 add_executable(ena_fieldtopo_mhd apps/ena_fieldtopo_mhd.cpp)
