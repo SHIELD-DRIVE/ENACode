@@ -1,0 +1,54 @@
+#!/bin/csh
+# Field-line topology on the y = 0 plane (the meridional plane through the flow), for a list of MHD
+# solutions, on NASA HECC Athena (PBS). For each solution, ena_fieldtopo_mhd --slice-y0 writes a small
+# Tecplot file on a regular x-z grid at y = 0: every MHD variable interpolated there, and the topology of
+# the field line through every grid point, each traced on its own (1 closed, 2 open, 3 interstellar,
+# 4 ISM-connected; -1 outside the domain).
+#
+# LIST: the MHD files to do, one per line, names relative to MHDDIR (e.g. a few lines of the MHD list of
+# the time-dependent run: every 6th snapshot gives 20 of the 120)
+#     sed -n '1~6p' mhd/mhd_list.txt > mhd/slice_list.txt
+# Output: OUTDIR/slice_<MHD file name>.plt; a file that exists is skipped, so a stopped job is resubmitted.
+#
+# Submit from the top directory (the one holding enacpp/):   qsub enacpp/tools/run_athena_topo_slices.pbs
+#
+#PBS -N topo_slices
+#PBS -q normal
+#PBS -l select=1:ncpus=256:model=tur_ath
+#PBS -l walltime=04:00:00
+#PBS -j oe
+#PBS -W group_list=s8440
+# Notes on the lines above (PBS allows no comment after a directive on its line):
+#   walltime: about 3 minutes per solution to read and index it, plus the tracing (about 1 minute per
+#   million grid points); the log gives the time of each.
+
+cd $PBS_O_WORKDIR
+
+module swap PrgEnv-intel PrgEnv-gnu
+module load cray-hdf5
+
+# CHECK: the list, the folder of the MHD files, the output folder, and the slice
+set LIST = mhd/slice_list.txt
+set MHDDIR = mhd
+set OUTDIR = topo_slices
+# x from XMIN to XMAX and z from ZMIN to ZMAX (AU), every STEP AU. The default below covers the heliosphere
+# and the tail to the domain edge: 1245 x 1001 points, about 95 MB per file. The whole domain at 2 AU is
+# about 220 MB per file.
+set XMIN = -1000
+set XMAX = 1488
+set ZMIN = -1000
+set ZMAX = 1000
+set STEP = 2
+
+mkdir -p $OUTDIR
+set LOG = topo_slices_$PBS_JOBID.log
+foreach f (`grep -v '^#' $LIST`)
+  set b = $f:t:r
+  if (-e $OUTDIR/slice_$b.plt) then
+    echo "$f: $OUTDIR/slice_$b.plt exists, skipped" >> $LOG
+    continue
+  endif
+  echo "=== $f, `date`" >> $LOG
+  enacpp/build_nompi/ena_fieldtopo_mhd $MHDDIR/$f $OUTDIR/slice_$b.plt --slice-box $XMIN $XMAX $ZMIN $ZMAX --slice-step $STEP --edge-ism nose --allow-truncated --threads 256 >>& $LOG
+end
+echo "=== done `date`" >> $LOG

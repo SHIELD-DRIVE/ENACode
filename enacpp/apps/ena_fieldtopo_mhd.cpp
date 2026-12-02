@@ -7,6 +7,18 @@
 //                     [--r-sun 50] [--max-length 10000] [--cell-fraction 0.5] [--substeps 2]
 //                     [--edge-ism all|nose|none] [--threads N]
 //
+//   ena_fieldtopo_mhd MHD.plt OUT.plt --slice-y0 [--slice-box XMIN XMAX ZMIN ZMAX] [--slice-step 2]
+//                     [the tracing options] [--no-mhd-vars] [--allow-truncated]
+//
+// y = 0 slice (--slice-y0, or --slice-box / --slice-step): instead of the whole grid, a regular x-z grid on
+// the plane y = 0 (default: the domain's x and z range, every 2 AU). Every MHD variable is interpolated at
+// each grid point as B is for tracing (trilinear in its brick, inverse-distance in a collapsed one), and the
+// field line through each point is traced on its own (no propagation). OUT.plt is an ordered I x J zone
+// (I = x, J = z): X, Y (= 0), Z, the MHD variables (--no-mhd-vars: none), topology, the ends and path
+// lengths, the path length to the ISM, and "in domain" (0 where the point is outside the MHD domain; its
+// topology is then -1). A small file for looking at the meridional plane over many snapshots
+// (tools/run_athena_topo_slices.pbs).
+//
 //   ena_fieldtopo_mhd --ena-config run.toml (--mhd-list LIST | --mhd MHD.plt) --snapshots all|A-B|A,B,...
 //                     [--rewrite-boundaries] [--suffix _topomhd] [--overwrite] [--subcell 1] [--out topo.dat]
 //                     [the tracing options above]
@@ -415,6 +427,44 @@ struct Field {
   }
 
   // B (and Hplim) at p; false outside every brick. h: the size of the brick.
+  // the corner nodes of the brick holding p and their normalized weights (trilinear, or inverse-distance
+  // in a collapsed brick), as sample() uses them; false outside the domain
+  bool weights(const double* p, int32_t* nodes, double* w) const {
+    double lo[3], hi[3];
+    const long long e = find(p, lo, hi);
+    if (e < 0) return false;
+    const int32_t* nd = &m.conn[std::size_t(e) * 8];
+    int corner_of[8];
+    bool used[8] = {false, false, false, false, false, false, false, false}, full = true;
+    for (int c = 0; c < 8; ++c) {
+      int cc = 0;
+      const double q[3] = {m.x[nd[c]], m.y[nd[c]], m.z[nd[c]]};
+      for (int d = 0; d < 3; ++d) if (q[d] > 0.5 * (lo[d] + hi[d])) cc |= 1 << d;
+      if (used[cc]) full = false;
+      used[cc] = true;
+      corner_of[c] = cc;
+    }
+    double wsum = 0;
+    for (int c = 0; c < 8; ++c) {
+      const int32_t n = nd[c];
+      double wc;
+      if (full) {
+        wc = 1.0;
+        for (int d = 0; d < 3; ++d) {
+          const double span = hi[d] - lo[d], t = span > 0 ? (p[d] - lo[d]) / span : 0.5;
+          wc *= (corner_of[c] >> d & 1) ? t : 1.0 - t;
+        }
+      } else {
+        const double dx = p[0] - m.x[n], dy = p[1] - m.y[n], dz = p[2] - m.z[n];
+        wc = 1.0 / (dx * dx + dy * dy + dz * dz + 1e-12);
+      }
+      nodes[c] = n; w[c] = wc; wsum += wc;
+    }
+    if (!(wsum > 0)) return false;
+    for (int c = 0; c < 8; ++c) w[c] /= wsum;
+    return true;
+  }
+
   bool sample(const double* p, double* out, double* hp = nullptr, double* h = nullptr) const {
     double lo[3], hi[3];
     const long long e = find(p, lo, hi);
@@ -594,7 +644,8 @@ class PltWriter {
 
 // one zone: FEBRICK with conn, or (conn == nullptr) an ordered zone of scattered points
 void write_plt(const std::string& path, const std::string& title, const std::vector<std::string>& names,
-               const std::vector<const std::vector<float>*>& cols, const std::vector<int32_t>* conn) {
+               const std::vector<const std::vector<float>*>& cols, const std::vector<int32_t>* conn,
+               int ni = 0, int nj = 1) {
   const std::size_t n = cols[0]->size();
   PltWriter w(path + ".part");
   w.bytes("#!TDV112", 8);
@@ -607,7 +658,8 @@ void write_plt(const std::string& path, const std::string& title, const std::vec
     w.i32(int32_t(n)); w.i32(int32_t(conn->size() / 8)); w.i32(0); w.i32(0); w.i32(0);
   } else {
     w.i32(0); w.i32(0); w.i32(0); w.i32(0);
-    w.i32(int32_t(n)); w.i32(1); w.i32(1);
+    if (ni > 0) { w.i32(ni); w.i32(nj); w.i32(1); }  // ordered I x J zone (e.g. a slice)
+    else { w.i32(int32_t(n)); w.i32(1); w.i32(1); }
   }
   w.i32(0);
   w.f32(357.0f);
@@ -917,6 +969,8 @@ int main(int argc, char** argv) {
     for (int a = 1; a < argc; ++a)
       if (std::string(argv[a]) == "--ena-config") return ena_grid_mode(argc, argv);
     std::string in, out, points;
+    bool slice = false;                          // --slice-y0: a regular x-z grid on y = 0
+    double sbox[4] = {1e300, -1e300, 1e300, -1e300}, sstep = 2.0;
     bool keep_vars = true, propagate = true, allow_truncated = false;
     int refine = 4;  // passes over the boundaries between classes
     Settings o;
@@ -932,6 +986,9 @@ int main(int argc, char** argv) {
       else if (k == "--seed-stride") stride = (long long)num();
       else if (k == "--points") { if (a + 1 >= argc) throw std::runtime_error("--points needs a file"); points = argv[++a]; }
       else if (k == "--no-mhd-vars") keep_vars = false;
+      else if (k == "--slice-y0") slice = true;
+      else if (k == "--slice-box") { for (double& v : sbox) v = num(); slice = true; }
+      else if (k == "--slice-step") { sstep = num(); slice = true; }
       else if (k == "--no-propagate") propagate = false;
       else if (k == "--allow-truncated") allow_truncated = true;
       else if (k == "--boundary-passes") refine = int(num());
@@ -977,6 +1034,71 @@ int main(int argc, char** argv) {
                 "x %.0f..%.0f, y %.0f..%.0f, z %.0f..%.0f AU\n",
                 since(t1), F.levels.size(), F.levels.front().size, F.levels.back().size, F.collapsed, F.empty, F.gx,
                 F.ex, F.gy, F.ey, F.gz, F.ez);
+    if (slice) {
+      // ---- y = 0 slice: every grid point traced on its own, all MHD variables interpolated ----
+      if (!(sstep > 0)) throw std::runtime_error("--slice-step must be positive");
+      const double x0 = sbox[0] < 1e299 ? sbox[0] : F.gx, x1 = sbox[1] > -1e299 ? sbox[1] : F.ex;
+      const double z0 = sbox[2] < 1e299 ? sbox[2] : F.gz, z1 = sbox[3] > -1e299 ? sbox[3] : F.ez;
+      const int ni = int(std::floor((x1 - x0) / sstep + 1e-9)) + 1, nj = int(std::floor((z1 - z0) / sstep + 1e-9)) + 1;
+      const std::size_t np = std::size_t(ni) * nj;
+      std::printf("  slice y = 0: x %.1f..%.1f, z %.1f..%.1f AU, step %g AU: %d x %d = %zu points, each traced on its own\n",
+                  x0, x0 + (ni - 1) * sstep, z0, z0 + (nj - 1) * sstep, sstep, ni, nj, np);
+      std::vector<int> vars;  // the MHD variables written (all but X, Y, Z; with --no-mhd-vars none)
+      for (int v = 0; v < int(m.names.size()); ++v)
+        if ((m.role[v] < 0 || m.role[v] > 2) && m.var(v) && keep_vars) vars.push_back(v);
+      const int nv = int(vars.size());
+      std::vector<std::vector<float>> V(nv, std::vector<float>(np, 0.0f));
+      std::vector<float> SX(np), SY(np, 0.0f), SZ(np), T(np, -1.0f), EF(np, 0.0f), EB(np, 0.0f), LF(np, -1.0f),
+          LB(np, -1.0f), LI(np, -1.0f), IN(np, 0.0f);
+      Tracer tr{F, o};
+      const auto ts = Clock::now();
+      long long done = 0;
+#pragma omp parallel for schedule(dynamic, 64)
+      for (long long q = 0; q < (long long)np; ++q) {
+        const int i = int(q % ni), j = int(q / ni);  // I = x fastest, J = z
+        const double p[3] = {x0 + i * sstep, 0.0, z0 + j * sstep};
+        SX[q] = float(p[0]); SZ[q] = float(p[2]);
+        int32_t nd[8];
+        double w[8];
+        if (F.weights(p, nd, w)) {
+          IN[q] = 1.0f;
+          for (int k = 0; k < nv; ++k) {
+            const std::vector<float>& c = *m.var(vars[k]);
+            double a = 0;
+            for (int c8 = 0; c8 < 8; ++c8) a += w[c8] * c[std::size_t(nd[c8])];
+            V[k][q] = float(a);
+          }
+          const auto f = tr.follow(p, +1.0), b = tr.follow(p, -1.0);
+          EF[q] = float(f.first); EB[q] = float(b.first); LF[q] = float(f.second); LB[q] = float(b.second);
+          T[q] = float(classify(f.first, b.first));
+          double li = -1;
+          if (is_ism(f.first)) li = f.second;
+          if (is_ism(b.first) && (li < 0 || b.second < li)) li = b.second;
+          LI[q] = float(li);
+        }
+        long long d;
+#pragma omp atomic capture
+        d = ++done;
+        if (d % 200000 == 0) std::printf("    %lld of %zu points traced (%.0f s)\n", d, np, since(ts));
+      }
+      long long count[6] = {0, 0, 0, 0, 0, 0};
+      for (std::size_t q = 0; q < np; ++q) ++count[int(T[q]) + 1];
+      std::printf("  traced in %.0f s; points by topology: outside the domain %lld, undetermined %lld, closed %lld, "
+                  "open %lld, interstellar %lld, ISM-connected %lld\n",
+                  since(ts), count[0], count[1], count[2], count[3], count[4], count[5]);
+      std::vector<std::string> names = {"X AU", "Y AU", "Z AU"};
+      std::vector<const std::vector<float>*> cols = {&SX, &SY, &SZ};
+      for (int k = 0; k < nv; ++k) { names.push_back(m.names[vars[k]]); cols.push_back(&V[k]); }
+      const std::vector<std::string> tn = {"topology", "end along B", "end against B", "length along B AU",
+                                           "length against B AU", "length to ISM AU", "in domain"};
+      const std::vector<const std::vector<float>*> tc = {&T, &EF, &EB, &LF, &LB, &LI, &IN};
+      names.insert(names.end(), tn.begin(), tn.end());
+      cols.insert(cols.end(), tc.begin(), tc.end());
+      write_plt(out, "field-line topology on the y = 0 slice of " + in, names, cols, nullptr, ni, nj);
+      std::printf("  wrote %s (ordered %d x %d zone, %zu variables); %.0f s in total\n", out.c_str(), ni, nj,
+                  names.size(), since(t0));
+      return 0;
+    }
     auto in_box = [&](long long q) {
       return m.x[q] >= box[0] && m.x[q] <= box[1] && m.y[q] >= box[2] && m.y[q] <= box[3] && m.z[q] >= box[4] &&
              m.z[q] <= box[5];
