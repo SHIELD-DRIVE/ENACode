@@ -18,7 +18,7 @@ What it contains:
 - **Grid and field storage**, with r varying fastest.
 - **Readers** for the plasma, neutral, `boundaries.txt` and Tecplot streamline files, plus an ASCII-to-HDF5 converter (`ena_convert`).
 - **Streamline processing:** termination-shock partition fits, extinction, binning to the grid and gap filling.
-- **Flux** and band integration, for all usable bands: IBEX-Lo 0-7, IBEX-Hi 9-13, INCA 14-17.
+- **Flux** and band integration, for all usable bands: IBEX-Lo 0-7, IBEX-Hi 9-13, INCA/Ultra 14-21 (up to 95 keV).
 - **Checkpoint dumps** C0-C5 (HDF5) of the intermediate arrays (`ena_run --dump`), for debugging.
 
 ## Multi-ion model (version 2.3)

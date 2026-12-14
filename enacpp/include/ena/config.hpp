@@ -70,16 +70,17 @@ struct InputSpec {
   std::string path(const std::string& file) const;
 };
 
-// Instrument energy bands (IBEX-Lo 0-7, IBEX-Hi 8-13, INCA 14-17).
+// Instrument energy bands (IBEX-Lo 0-7, IBEX-Hi 8-13, INCA/Ultra 14-21: 14-17 INCA, 18-20 the V2
+// energies 33.5, 70 and 80 keV, 21 at 95 keV).
 struct SensorTable {
   std::vector<double> emin, emax, ecen, g;   // keV, keV, keV, geometric factor
   std::map<int, std::vector<double>> weights;  // band -> sub-band response weights
-  int central_first = 14, central_last = 20;   // bands evaluated at the central energy only
+  int central_first = 14, central_last = 21;   // bands evaluated at the central energy only
   bool cg_lo = false;                          // IBEX-Lo (bands 0-7) at the CG-corrected central energy only (multi-ion)
   std::vector<int> unusable = {8};             // faulty bands, rejected
   bool central_only(int band) const { return (band >= central_first && band <= central_last) || (cg_lo && band < 8); }
   static SensorTable single_ion_default();
-  static SensorTable multi_ion_default();      // IBEX-Lo CG tail centres, Ultra/INCA bands 14-20
+  static SensorTable multi_ion_default();      // IBEX-Lo CG tail centres, Ultra/INCA bands 14-21
 };
 
 // Multi-ion model (Kornbleuth+2026): three ion
@@ -210,6 +211,11 @@ struct PhysicsConfig {
   // unknown there. "error" (default): stop at the first such cell on a line of sight.
   // "skip": the cell gives no ENAs (as the supersonic pockets), integration continues behind it.
   std::string unfilled_cells = "error";
+  // Thin gaps in the heliosheath: along each line of sight, a run of at most this many cells of
+  // region 1, 2 or 5 with heliosheath (region 3/6) cells on both sides is relabelled as heliosheath
+  // when the regions are read (the code of the cell before the gap), so that a numerical speck in
+  // the region file does not end the line of sight there. 0 (default): off.
+  int heliosheath_gap_cells = 0;
 };
 
 // Time-dependent maps ([time_dependent], milestone 8). The input snapshots are

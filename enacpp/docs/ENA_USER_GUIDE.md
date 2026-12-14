@@ -183,6 +183,7 @@ Shorter examples: `run_reference.toml` (single-ion), `run_esi.toml` (extended si
 | `[physics] extinction` | cooling of the pickup ions along the streamlines | `true` |
 | `[physics] kappa`, `kappa_pui`, `kappa_ref`, `kappa_oh` | kappa values of the ion distributions (≤ 1.5 means Maxwellian) | 1 |
 | `[physics] unfilled_cells` | heliosheath cells that no streamline reaches: `"error"` stops the run, `"skip"` leaves them out (section 13) | `"error"` |
+| `[physics] heliosheath_gap_cells` | close gaps of at most this many cells of region 1, 2 or 5 inside the heliosheath along each line of sight, so that a speck in the region file does not cut the line of sight short (e.g. `3`; check with `ena_regions`) | `0` (off) |
 | `[time_dependent] enabled` | `true` for time-dependent maps (section 6) | `false` |
 
 The remaining settings are expert options, documented in `all_settings.toml`: the termination-shock treatment, `[region6]`, `[multi_ion]`, sensor tables and input column layouts. Leave them at their defaults unless you know you need them.
@@ -194,13 +195,16 @@ enacpp/build/ena_run enacpp/configs/my_run.toml --set physics.kappa=1.6 --out ka
 
 ## Energy bands
 
-Extended single-ion and multi-ion models. The single-ion model uses the standard IBEX-Lo energies and has INCA bands 14–17 only.
+Extended single-ion and multi-ion models. The single-ion model uses the standard IBEX-Lo energies (0.014–1.90 keV, with sub-bands); bands 9–21 are the same in all models.
 
 | Bands | Instrument | Central energies (keV) |
 |---|---|---|
 | 1–7 | IBEX-Lo | 0.048 (band 1), 0.082, 0.147, 0.26, 0.51, 0.975, 1.97 (band 7); band 0 has no central energy in this table |
 | 9–13 | IBEX-Hi | 0.71, 1.11, 1.74, 2.73, 4.29 (band 8 is not usable) |
-| 14–20 | INCA / Ultra | 8.38, 18.0, 29.0, 43.9, 33.5, 70, 80 |
+| 14–17 | INCA | 8.38, 18.0, 29.0, 43.9 |
+| 18–21 | Ultra / INCA, V2 energies | 33.5, 70, 80, 95 |
+
+Bands 14–21 are evaluated at their central energy only: the map of band 21 is the ENA flux at 95 keV.
 
 # 5. Running a steady-state map
 

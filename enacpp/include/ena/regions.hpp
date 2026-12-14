@@ -64,6 +64,13 @@ ReentryStats count_reentries(const RunConfig& cfg, const Field3D<std::int16_t>& 
 // cells (region sequence around the first exit). Printed by ena_run.
 std::string reentry_details(const RunConfig& cfg, const Field3D<std::int16_t>& region, int max_lines = 8);
 
+// Thin gaps in the heliosheath ([physics] heliosheath_gap_cells = N > 0): along each line of sight
+// (over every radius), a run of at most N cells, all of region 1, 2 or 5, with a region 3/6 cell
+// directly before and after it, takes the code of the cell before it. Runs that contain a region-4
+// cell are left alone (supersonic pockets are handled by heliosheath_exit). Returns the number of
+// cells relabelled; `gaps` (if given) receives the number of runs.
+long fill_heliosheath_gaps(const RunConfig& cfg, Field3D<std::int16_t>& region, long* gaps = nullptr);
+
 // Number of region-5 (undetermined) cells inside the integration window.
 long count_undetermined(const RunConfig& cfg, const Field3D<std::int16_t>& region);
 

@@ -100,6 +100,11 @@ unfilled_cells = "error"      # heliosheath (region 3/6) cells the gap fill leav
                               #   heliosheath has no streamline data): "error" (default) stops at the first one on a line
                               #   of sight; "skip" gives them no ENAs, as the supersonic pockets, and integration
                               #   continues behind them. The run lists the empty cells after the "Gap fill" line.
+heliosheath_gap_cells = 0     # thin gaps in the heliosheath: along each line of sight, a run of at most this many
+                              #   cells of region 1, 2 or 5 with heliosheath (region 3/6) on both sides is made
+                              #   heliosheath again when the regions are read, so that a one-cell speck does not end
+                              #   the line of sight (the integration stops at the first exit from the heliosheath).
+                              #   0 (default): off. E.g. 3 = gaps up to 6 AU on the 2 AU grid.
 
 # ---- Extended single-ion model only: the ions of region 6 (open heliosheath) ----
 # Every default reproduces the region-3 treatment. Skipped (with a note) for other models.
@@ -144,19 +149,20 @@ vshock_vmin_kms = 215.0       # v_shock: first pu3 speed past the crossing below
 [bands]
 run = [3, 4, 5, 6, 7]         # bands to run (--bands overrides). Default [13]. The extended single-ion model is
                               #   usually run for IBEX-Lo 3-7. Numbering (sensor table): IBEX-Lo 0-7, IBEX-Hi 8-13 (8 unusable),
-                              #   INCA/Ultra 14-17 (single-ion), Ultra/INCA 14-20 (multi-ion, extended single-ion).
+                              #   INCA/Ultra 14-21 (14-17 INCA; 18-20 the V2 energies 33.5, 70 and 80 keV; 21 = 95 keV),
+                              #   evaluated at the central energy only.
 eres = 10                     # sub-bands per band (energies at the sub-band centres). Default 10.
 
 # ---- Sensor table: the default is set by the model; give only what you want to change ----
 # Single-ion: IBEX-Lo/Hi/INCA table. Multi-ion and extended single-ion: IBEX-Lo at the
-# CG-corrected central energies (bands 0-7 evaluated at the central energy only), Ultra/INCA 14-20.
+# CG-corrected central energies (bands 0-7 evaluated at the central energy only). Both: INCA/Ultra 14-21.
 # [sensors]
 # emin = [...]                # keV, one entry per band (all four arrays must have the same length)
 # emax = [...]                # keV
 # ecen = [...]                # keV, central energies
 # g = [...]                   # geometric factors
 # central_first = 14          # bands central_first..central_last are evaluated at the central energy only
-# central_last = 20           #   (defaults 14 and 20)
+# central_last = 21           #   (defaults 14 and 21)
 # [sensors.weights]           # sub-band response weights (eres values per band; default: IBEX-Hi 9-13)
 # 9 = [...]
 

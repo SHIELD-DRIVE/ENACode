@@ -151,4 +151,35 @@ std::string reentry_details(const RunConfig& cfg, const Field3D<std::int16_t>& r
   return out;
 }
 
+long fill_heliosheath_gaps(const RunConfig& cfg, Field3D<std::int16_t>& region, long* gaps) {
+  const int n = cfg.physics.heliosheath_gap_cells;
+  long cells = 0, runs = 0;
+  if (gaps) *gaps = 0;
+  if (n <= 0) return 0;
+  const Grid& g = cfg.grid;
+  auto hs = [](int b) { return b == kInnerHS || b == kOpenHS; };
+  auto gap = [](int b) { return b == kISM || b == kOuterHS || b == kUndetermined; };
+  for (int t = 0; t < g.ntheta; ++t)
+    for (int p = 0; p < g.nphi; ++p) {
+      int k = 1;
+      while (k < g.nr) {
+        if (gap(region(t, p, k)) && hs(region(t, p, k - 1))) {
+          int e = k;
+          while (e < g.nr && gap(region(t, p, e))) ++e;  // run k .. e-1
+          if (e < g.nr && hs(region(t, p, e)) && e - k <= n) {
+            const std::int16_t code = region(t, p, k - 1);
+            for (int q = k; q < e; ++q) region(t, p, q) = code;
+            cells += e - k;
+            ++runs;
+          }
+          k = e;
+        } else {
+          ++k;
+        }
+      }
+    }
+  if (gaps) *gaps = runs;
+  return cells;
+}
+
 }  // namespace ena

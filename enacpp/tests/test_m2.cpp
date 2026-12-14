@@ -13,6 +13,7 @@
 #include <algorithm>
 
 #include "ena/comm.hpp"
+#include "ena/flux.hpp"
 #include "ena/config.hpp"
 #include "ena/regions.hpp"
 #include "ena/snapshot.hpp"
@@ -126,6 +127,32 @@ int main(int argc, char** argv) {
   // version 2 defaults: fitted E_sw, TS from the regions, r_TS,V2 computed only with a V2 direction
   CHECK(cfg.physics.fitted_esw && cfg.physics.ts_detection == "regions" && cfg.physics.ts_reference == "constant");
   CHECK(cfg.physics.shock_shift == "none");
+  {  // thin gaps in the heliosheath ([physics] heliosheath_gap_cells)
+    RunConfig c1 = cfg_from(base_toml("[physics]\nheliosheath_gap_cells = 1\n"));
+    CHECK(c1.physics.heliosheath_gap_cells == 1 && cfg.physics.heliosheath_gap_cells == 0);
+    Field3D<std::int16_t> r1(c1.grid, 3);
+    const std::int16_t a[5] = {4, 3, 2, 3, 3}, b[5] = {4, 3, 2, 2, 3}, c[5] = {4, 3, 4, 2, 3};
+    for (int k = 0; k < 5; ++k) { r1(0, 0, k) = a[k]; r1(0, 1, k) = b[k]; r1(0, 2, k) = c[k]; }
+    Field3D<std::int16_t> r0 = r1;
+    long gaps = -1;
+    CHECK(fill_heliosheath_gaps(c1, r1, &gaps) == 1 && gaps == 1);   // a: one 1-cell gap closed
+    CHECK(r1(0, 0, 2) == 3 && r1(0, 1, 2) == 2 && r1(0, 1, 3) == 2);  // b: 2-cell gap kept with N = 1
+    CHECK(r1(0, 2, 2) == 4 && r1(0, 2, 3) == 2);                      // c: region-4 cell: not a gap run
+    RunConfig c0 = c1;
+    c0.physics.heliosheath_gap_cells = 0;
+    CHECK(fill_heliosheath_gaps(c0, r0, &gaps) == 0 && r0(0, 0, 2) == 2);  // off: nothing changes
+  }
+  {  // sensor tables: bands 18-21 (V2 energies and 95 keV) in both, central energy only
+    const SensorTable si = SensorTable::single_ion_default(), mi = SensorTable::multi_ion_default();
+    CHECK(si.ecen.size() == 22 && mi.ecen.size() == 22 && si.emin.size() == 22 && si.g.size() == 22);
+    CHECK(si.ecen[21] == 95.0 && mi.ecen[21] == 95.0 && si.central_only(21) && mi.central_only(21));
+    CHECK(si.ecen[17] == 43.8748 && si.ecen[18] == 33.4664 && si.ecen[19] == 70.0 && si.ecen[20] == 80.0);
+    CHECK(mi.ecen[14] == 8.37854 && mi.ecen[17] == 43.8748 && mi.ecen[18] == 33.4664 && mi.ecen[20] == 80.0);
+    CHECK(mi.g[20] == 8.0E-3 && mi.g[21] == 8.5E-3 && mi.emin[21] == 85.0 && mi.emax[21] == 105.0);
+    CHECK(si.ecen[13] == 4.29 && !si.central_only(13));
+    const std::vector<double> e21 = band_energies(cfg, 21);
+    CHECK(e21.size() == 1 && e21[0] == 95.0);
+  }
   {
     RunConfig c2 = cfg_from(base_toml() + "[physics]\nv2_direction = [90.0, 30.0]\n");
     CHECK(c2.physics.ts_reference == "computed");

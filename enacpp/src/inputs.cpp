@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "ena/ascii.hpp"
+#include "ena/regions.hpp"
 #include "ena/snapshot.hpp"
 
 #ifdef ENA_HAVE_HDF5
@@ -225,6 +226,14 @@ void read_boundaries_ascii(const RunConfig& cfg, const std::string& path, Snapsh
     if (cbz >= 0) s.Bz.raw()[c] = rd(cbz);
   });
   placer.finish(opt.verbose);
+  // thin gaps in the heliosheath ([physics] heliosheath_gap_cells), before the multi-ion relabelling
+  {
+    long gaps = 0;
+    const long filled = fill_heliosheath_gaps(cfg, s.region, &gaps);
+    if (filled && opt.verbose)
+      std::printf("  heliosheath gaps closed ([physics] heliosheath_gap_cells = %d): %ld cells in %ld gaps of %s\n",
+                  cfg.physics.heliosheath_gap_cells, filled, gaps, path.c_str());
+  }
   if (cfg.multi_ion()) {
     // Multi-ion model: a region-3 cell directly beyond a region-1/2 cell (along
     // r, already relabelled) takes that region, so heliosheath stretches
@@ -250,6 +259,13 @@ Snapshot read_snapshot(const RunConfig& cfg, std::size_t index, const ReadOption
 #ifdef ENA_HAVE_HDF5
     s = read_snapshot_h5(cfg, cfg.inputs.path(f.file), opt);
     s.time = f.time;
+    {
+      long gaps = 0;
+      const long filled = fill_heliosheath_gaps(cfg, s.region, &gaps);  // as for text inputs
+      if (filled && opt.verbose)
+        std::printf("  heliosheath gaps closed ([physics] heliosheath_gap_cells = %d): %ld cells in %ld gaps\n",
+                    cfg.physics.heliosheath_gap_cells, filled, gaps);
+    }
     return s;
 #else
     throw std::runtime_error("inputs.format = \"hdf5\" needs a build with HDF5");

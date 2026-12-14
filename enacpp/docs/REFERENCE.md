@@ -20,7 +20,7 @@ What it contains:
 - **Grid and field storage**, with r varying fastest.
 - **Readers** for the plasma, neutral, `boundaries.txt` and Tecplot streamline files, plus an ASCII-to-HDF5 converter (`ena_convert`).
 - **Streamline processing:** termination-shock partition fits, extinction, binning to the grid and gap filling.
-- **Flux** and band integration, for all usable bands: IBEX-Lo 0-7, IBEX-Hi 9-13, INCA 14-17.
+- **Flux** and band integration, for all usable bands: IBEX-Lo 0-7, IBEX-Hi 9-13, INCA/Ultra 14-21 (up to 95 keV).
 - **Checkpoint dumps** C0-C5 (HDF5) of the intermediate arrays (`ena_run --dump`), for debugging.
 
 ## Multi-ion model (version 2.3)
@@ -290,6 +290,7 @@ For time-dependent runs, every MHD solution of a series has to become the four i
 **`ena_regions run.toml [--snapshots all|A-B|A,B,...] [--out regions.dat] [--all-radii]`**
 - The region codes exactly as `ena_run` reads them (the boundaries files named by the run configuration, through the same reader; or the HDF5 snapshots), and which cells the line-of-sight integration uses, as a Tecplot file per snapshot (`OUT_NNN.dat` with several snapshots). For each line of sight, as in `src/flux.cpp`: integration from `r_lower` to the first exit from the heliosheath (`heliosheath_exit`: entering region 1, 2 or 5; a region-4 pocket is skipped); a cell emits if it is region 3 or 6 in that range and the cell before it is not region 1 or 2.
 - Columns: X, Y, Z (AU), θ, φ (deg), r (AU), `region`, `integrated` (the line reaches the cell before its exit), `emitting`, `cut off` (a region-3/6 cell beyond the exit, ignored), `exit r AU` (where the line leaves the heliosheath). One ordered zone (I = r, J = φ, K = θ with the last row repeated at θ = 180°), on the integration window (`--all-radii`: every radius). A summary per snapshot: cells by region, emitting cells, cut-off cells and their lines of sight.
+- `[physics] heliosheath_gap_cells` is applied as in `ena_run` (thin gaps closed before the lines of sight are followed).
 - Not modelled: cells the streamline gap fill left empty (with `unfilled_cells = "skip"` they emit nothing; `ena_run` lists them), and the survival losses.
 
 **`ena_fieldtopo run.toml [--snapshot N | --snapshots all|A-B|A,B,...] [--out topology.dat] [--z-top 500] [--z-bottom -500] [--ism-regions 1] [--r-sun 50] [--max-length 10000] [--cell-fraction 1] [--substeps 2] [--only-regions 3,6] [--all-radii] [--rewrite-boundaries] [--suffix _topo] [--overwrite] [--edge-ism all|nose|none] [--threads N]`**
@@ -340,6 +341,7 @@ For time-dependent runs, every MHD solution of a series has to become the four i
   - how many region 3/6 cells the gap fill left empty.
 - `--stream-fields FILE` (testing): skips the streamline processing and takes the cell fields from a C3 file.
 - **Heliosheath cells without streamline data:** the gap fill fills each empty region 3/6 cell from its neighbours, but cannot fill a part of the heliosheath that no streamline reaches. The run lists such cells after the `Gap fill` line. With `[physics] unfilled_cells = "error"` (default) a line of sight that reaches one stops the run; with `"skip"` they give no ENAs, as the supersonic pockets, and the integration continues behind them.
+- **Thin gaps in the heliosheath:** the integration of a line of sight stops at its first exit from the heliosheath, so a one- or two-cell speck of region 1, 2 or 5 inside the heliosheath (a numerical artefact of the region file, or an isolated cell from the topology rewrite) cuts off everything behind it. With `[physics] heliosheath_gap_cells = N` (default 0: off), a run of at most N cells of region 1, 2 or 5 along r, with region 3/6 cells directly before and after it, is relabelled as heliosheath (the code of the cell before it) when the regions are read, for text and HDF5 inputs, before the multi-ion relabelling. Runs containing a region-4 cell are left alone (supersonic pockets are skipped by the integration anyway). The relabelled cells take their streamline values from the gap fill like any empty heliosheath cell, and their own plasma values from the plasma file. The log gives the number of cells and gaps closed. `ena_regions` applies the same setting, so its `integrated` and `emitting` columns show the effect. Example: 3 closes gaps up to 6 AU on the 2 AU grid.
 
 **`ena_load run.toml [--snapshot N] [--dump DIR]`**
 - Reads one snapshot and prints value ranges, a region histogram and the streamline count.

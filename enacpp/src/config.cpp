@@ -274,6 +274,18 @@ ColumnMap read_columns(const TomlTable* t, const std::vector<std::string>& defau
 
 }  // namespace
 
+// Bands 18-21 of both tables, evaluated at the central energy only: the V2 energies (Ultra/INCA)
+// 28-43 keV (33.5), 60-80 keV (70), 70-90 keV (80), and 85-105 keV (95). For these bands the maps are
+// the flux at the central energy; the range and the geometric factor are used only for the legacy
+// count-rate files (count rate = flux x E_central x G); G continues the 0.5e-3 steps of the table.
+static void add_high_energy_bands(SensorTable& s) {
+  const double emin[4] = {28., 60., 70., 85.}, emax[4] = {43., 80., 90., 105.},
+               ecen[4] = {33.4664, 70., 80., 95.}, g[4] = {7.0E-3, 7.5E-3, 8.0E-3, 8.5E-3};
+  for (int i = 0; i < 4; ++i) {
+    s.emin.push_back(emin[i]); s.emax.push_back(emax[i]); s.ecen.push_back(ecen[i]); s.g.push_back(g[i]);
+  }
+}
+
 SensorTable SensorTable::single_ion_default() {
   SensorTable s;
   s.emin = {0.009, 0.016, 0.031, 0.061, 0.118, 0.271, 0.545, 1.142, 0.38, 0.52, 0.84, 1.36, 1.99, 3.13, 5.2, 13.5, 24., 35.};
@@ -292,6 +304,9 @@ SensorTable SensorTable::single_ion_default() {
                    0.0004612037, 0.0004018451, 0.0003388693};
   s.weights[13] = {0.0002324185, 0.0002991092, 0.000347635, 0.0003659699, 0.0003612539, 0.000345767, 0.0003205023,
                    0.0002890332, 0.0002574077, 0.000213177};
+  // bands 18-21, as in the multi-ion table: the V2 energies 33.5, 70 and 80 keV, and 95 keV
+  // (evaluated at the central energy only, like INCA 14-17)
+  add_high_energy_bands(s);
   return s;
 }
 
@@ -302,12 +317,13 @@ SensorTable SensorTable::multi_ion_default() {
   const double lo_c[8] = {0, 0.048, 0.082, 0.147, 0.260, 0.512, 0.975, 1.968};
   for (int i = 0; i < 8; ++i) s.ecen[i] = lo_c[i];
   s.cg_lo = true;
-  // Ultra: INCA bands plus V2 energies (bands 14-20; the table's 8th slot is empty)
-  const double umin[7] = {5.2, 13.5, 24., 35., 28., 60., 70.}, umax[7] = {13.5, 24., 35., 55., 43., 80., 90.},
-               ucen[7] = {8.37854, 18.0, 28.9828, 43.8748, 33.4664, 70., 80.},
-               ug[7] = {5.0E-3, 5.5E-3, 6.0E-3, 6.5E-3, 7.0E-3, 7.5E-3, 8.0E-3};
+  // Ultra: INCA bands 14-17 (as in the single-ion table), then the V2 energies and 95 keV (bands 18-21;
+  // the original table's 8th slot, empty there, holds 95 keV)
+  const double umin[4] = {5.2, 13.5, 24., 35.}, umax[4] = {13.5, 24., 35., 55.},
+               ucen[4] = {8.37854, 18.0, 28.9828, 43.8748}, ug[4] = {5.0E-3, 5.5E-3, 6.0E-3, 6.5E-3};
   s.emin.resize(14); s.emax.resize(14); s.ecen.resize(14); s.g.resize(14);
-  for (int i = 0; i < 7; ++i) { s.emin.push_back(umin[i]); s.emax.push_back(umax[i]); s.ecen.push_back(ucen[i]); s.g.push_back(ug[i]); }
+  for (int i = 0; i < 4; ++i) { s.emin.push_back(umin[i]); s.emax.push_back(umax[i]); s.ecen.push_back(ucen[i]); s.g.push_back(ug[i]); }
+  add_high_energy_bands(s);
   return s;
 }
 
@@ -410,6 +426,8 @@ RunConfig config_from_toml(const TomlTable& t, const std::string& source) {
     p.kappa_heliosheath_pui = ph->get_number("kappa_heliosheath_pui", p.kappa_heliosheath_pui);
     p.survival_observer_r = ph->get_number("survival_observer_r", p.survival_observer_r);
     p.unfilled_cells = ph->get_string("unfilled_cells", p.unfilled_cells);
+    p.heliosheath_gap_cells = int(ph->get_number("heliosheath_gap_cells", p.heliosheath_gap_cells));
+    if (p.heliosheath_gap_cells < 0) throw std::runtime_error("[physics] heliosheath_gap_cells must be 0 or positive");
     if (p.unfilled_cells != "error" && p.unfilled_cells != "skip")
       throw std::runtime_error("[physics] unfilled_cells must be \"error\" or \"skip\", not \"" + p.unfilled_cells + "\"");
     p.fitted_esw = ph->get_bool("fitted_esw", p.fitted_esw);
