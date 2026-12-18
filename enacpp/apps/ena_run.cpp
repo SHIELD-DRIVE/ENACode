@@ -20,6 +20,9 @@
 //         are identical for any R and T. Steady-state runs use rank 0 only.
 // --set table.key=value  overrides a configuration value (repeatable), e.g.
 //         --set physics.fitted_esw=false --set physics.ts_detection=mach
+// --steady-snapshot N  with a time-dependent configuration: a steady-state run of snapshot N
+//         of its time series ([time_dependent.files], counted from 0), e.g. to write the
+//         per-cell Tecplot file (--tecplot) of one snapshot without a separate configuration
 // --stream-fields FILE  (testing) skip the streamline processing and take the
 //         cell fields from a C3 checkpoint file, e.g. C3_stream_final.h5 of --dump
 
@@ -88,7 +91,7 @@ int run_main(int argc, char** argv) {
   mallopt(M_TRIM_THRESHOLD, 1 << 30);
 #endif
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s run.toml [--snapshot N] [--out DIR] [--dump DIR] [--no-legacy] [--tecplot] [--bands 9,13] [--threads N]\n",
+    std::fprintf(stderr, "usage: %s run.toml [--snapshot N] [--out DIR] [--dump DIR] [--no-legacy] [--tecplot] [--bands 9,13] [--threads N] [--steady-snapshot N]\n",
                  argv[0]);
     return 2;
   }
@@ -96,9 +99,13 @@ int run_main(int argc, char** argv) {
     std::string cfg_path = argv[1], dump_dir, out_dir, bands_arg, stream_file;
     std::size_t snap_index = 0;
     std::vector<std::string> overrides;
-    bool legacy = true, snap_given = false, tecplot = false;
+    bool legacy = true, snap_given = false, tecplot = false, steady_from_td = false;
     for (int a = 2; a < argc; ++a) {
       if (!std::strcmp(argv[a], "--snapshot") && a + 1 < argc) { snap_index = std::stoul(argv[++a]); snap_given = true; }
+      else if (!std::strcmp(argv[a], "--steady-snapshot") && a + 1 < argc) {
+        snap_index = std::stoul(argv[++a]);
+        steady_from_td = true;
+      }
       else if (!std::strcmp(argv[a], "--dump") && a + 1 < argc) dump_dir = argv[++a];
       else if (!std::strcmp(argv[a], "--out") && a + 1 < argc) out_dir = argv[++a];
       else if (!std::strcmp(argv[a], "--bands") && a + 1 < argc) bands_arg = argv[++a];
@@ -115,6 +122,19 @@ int run_main(int argc, char** argv) {
     }
     const auto t_start = Clock::now();
     RunConfig cfg = load_config(cfg_path, overrides);
+    if (steady_from_td) {  // one snapshot of the time series, as a steady-state run
+      if (!cfg.time_dependent.enabled)
+        throw std::runtime_error("--steady-snapshot needs a time-dependent configuration; use --snapshot for a steady-state one");
+      if (snap_given) throw std::runtime_error("use either --snapshot or --steady-snapshot");
+      if (snap_index >= cfg.inputs.snapshots.size())
+        throw std::runtime_error("--steady-snapshot " + std::to_string(snap_index) + ": the time series has " +
+                                 std::to_string(cfg.inputs.snapshots.size()) + " snapshots (0 to " +
+                                 std::to_string(cfg.inputs.snapshots.size() - 1) + ")");
+      cfg.time_dependent.enabled = false;
+      cfg.notes.push_back("--steady-snapshot " + std::to_string(snap_index) + ": a steady-state run of snapshot " +
+                          std::to_string(snap_index) + " of the time series (time " +
+                          std::to_string(cfg.inputs.snapshots[snap_index].time) + ")");
+    }
     if (!bands_arg.empty()) cfg.bands = parse_bands(bands_arg);
     for (int b : cfg.bands)
       for (int bad : cfg.sensors.unusable)
