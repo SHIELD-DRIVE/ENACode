@@ -216,6 +216,11 @@ struct PhysicsConfig {
   // when the regions are read (the code of the cell before the gap), so that a numerical speck in
   // the region file does not end the line of sight there. 0 (default): off.
   int heliosheath_gap_cells = 0;
+  // Lines of sight that leave the heliosheath and re-enter it (e.g. a tilted tail lobe crossed again
+  // beyond a stretch of region 2): "stop" (default) ends the integration at the first exit; "count"
+  // integrates the whole window, so re-entered heliosheath cells emit too (as the original IDL code,
+  // which used every heliosheath cell with streamline data from the termination shock outward).
+  std::string heliosheath_reentry = "stop";
 };
 
 // Time-dependent maps ([time_dependent], milestone 8). The input snapshots are

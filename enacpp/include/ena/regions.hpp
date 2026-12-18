@@ -30,13 +30,17 @@ RadialLimits compute_radial_limits(const RunConfig& cfg, const Field3D<std::int1
 
 // First radial index, inside the integration window, at which a line of sight
 // leaves the heliosheath (region 3/6) after first entering it; rupper + 1 if
-// it never leaves (or never enters). Integration stops there.
+// it never leaves (or never enters). Integration stops there, unless [physics]
+// heliosheath_reentry = "count": then heliosheath_exit returns rupper + 1 (the whole window).
 // Leaving means entering region 1/2 (beyond the heliopause) or any region
 // other than 3, 4 and 6 (e.g. 5, undetermined). A supersonic (region 4) pocket
 // between heliosheath cells, where a wavy termination shock is crossed again,
 // is not an exit: it produces no ENAs and integration continues behind it
 // (see heliosheath_pockets). Region 4 cells after the
 // heliosheath with no heliosheath cell behind them are harmless (no ENAs).
+// The first exit from the heliosheath along the line of sight (as below, whatever the setting):
+// for the diagnostics of re-entries, pockets and undetermined exits.
+int first_heliosheath_exit(const RunConfig& cfg, const Field3D<std::int16_t>& region, int t, int p);
 int heliosheath_exit(const RunConfig& cfg, const Field3D<std::int16_t>& region, int t, int p);
 
 // A supersonic (region 4) stretch inside the heliosheath of one line of sight,

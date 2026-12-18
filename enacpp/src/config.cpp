@@ -428,6 +428,12 @@ RunConfig config_from_toml(const TomlTable& t, const std::string& source) {
     p.unfilled_cells = ph->get_string("unfilled_cells", p.unfilled_cells);
     p.heliosheath_gap_cells = int(ph->get_number("heliosheath_gap_cells", p.heliosheath_gap_cells));
     if (p.heliosheath_gap_cells < 0) throw std::runtime_error("[physics] heliosheath_gap_cells must be 0 or positive");
+    p.heliosheath_reentry = ph->get_string("heliosheath_reentry", p.heliosheath_reentry);
+    if (p.heliosheath_reentry != "stop" && p.heliosheath_reentry != "count")
+      throw std::runtime_error("[physics] heliosheath_reentry must be \"stop\" or \"count\", not \"" + p.heliosheath_reentry + "\"");
+    if (p.heliosheath_reentry == "count")
+      c.notes.push_back("[physics] heliosheath_reentry = \"count\": lines of sight are integrated over the whole window; "
+                        "heliosheath cells beyond a first exit (re-entered) emit too");
     if (p.unfilled_cells != "error" && p.unfilled_cells != "skip")
       throw std::runtime_error("[physics] unfilled_cells must be \"error\" or \"skip\", not \"" + p.unfilled_cells + "\"");
     p.fitted_esw = ph->get_bool("fitted_esw", p.fitted_esw);

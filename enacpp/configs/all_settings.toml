@@ -105,6 +105,10 @@ heliosheath_gap_cells = 0     # thin gaps in the heliosheath: along each line of
                               #   heliosheath again when the regions are read, so that a one-cell speck does not end
                               #   the line of sight (the integration stops at the first exit from the heliosheath).
                               #   0 (default): off. E.g. 3 = gaps up to 6 AU on the 2 AU grid.
+heliosheath_reentry = "stop"  # lines of sight that leave the heliosheath and re-enter it (e.g. a tilted tail lobe):
+                              #   "stop" (default) ends the integration at the first exit; "count" integrates the
+                              #   whole window, so re-entered heliosheath cells emit too, as in the original IDL code.
+                              #   The first cell after each re-entry does not emit (the cell before it is region 1/2).
 
 # ---- Extended single-ion model only: the ions of region 6 (open heliosheath) ----
 # Every default reproduces the region-3 treatment. Skipped (with a note) for other models.

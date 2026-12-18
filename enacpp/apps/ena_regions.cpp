@@ -46,13 +46,14 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
   try {
     if (argc < 2) {
-      std::fprintf(stderr, "usage: %s run.toml [--snapshots all|A-B|A,B,...] [--out regions.dat] [--all-radii]\n",
+      std::fprintf(stderr, "usage: %s run.toml [--snapshots all|A-B|A,B,...] [--out regions.dat] [--all-radii] [--set table.key=value]\n",
                    argv[0]);
       return 2;
     }
     const std::string cfg_path = argv[1];
     std::string out = "regions.dat", snapshots_arg = "0";
     bool all_radii = false;
+    std::vector<std::string> overrides;  // --set table.key=value, as for ena_run
     for (int a = 2; a < argc; ++a) {
       const std::string k = argv[a];
       auto next = [&]() -> std::string {
@@ -62,10 +63,11 @@ int main(int argc, char** argv) {
       if (k == "--snapshots" || k == "--snapshot") snapshots_arg = next();
       else if (k == "--out") out = next();
       else if (k == "--all-radii") all_radii = true;
+      else if (k == "--set") overrides.push_back(next());
       else throw std::runtime_error("unknown argument " + k);
     }
     const auto t_start = std::chrono::steady_clock::now();
-    RunConfig cfg = load_config(cfg_path);
+    RunConfig cfg = load_config(cfg_path, overrides);
     const Grid& g = cfg.grid;
     const std::vector<std::size_t> indices = ena_topo::parse_snapshots(snapshots_arg, cfg.inputs.snapshots.size());
     const double kDeg = 3.14159265358979323846 / 180.0;

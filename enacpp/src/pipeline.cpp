@@ -35,15 +35,19 @@ std::string report_regions(const RunConfig& cfg, const Snapshot& snap, const std
   if (und) std::printf("  WARNING: %ld undetermined (region 5) cells inside the integration window\n", und);
   if (re.lines) {
     std::printf("  %ld lines of sight leave the heliosheath and re-enter it (%ld region 3/6 cells beyond the first exit, "
-                "from %.0f AU); integration stops at the first exit\n", re.lines, re.cells, re.r_first);
+                "from %.0f AU); %s\n", re.lines, re.cells, re.r_first,
+                cfg.physics.heliosheath_reentry == "count" ? "they are counted ([physics] heliosheath_reentry = \"count\")"
+                                                           : "integration stops at the first exit");
     std::printf("%s", reentry_details(cfg, snap.region).c_str());
   } else {
     std::printf("  No line of sight re-enters the heliosheath inside the integration window\n");
   }
   if (re.exits_at_undetermined)
     std::printf("  WARNING: %ld lines of sight leave the heliosheath into an undetermined (region 5) cell, first at "
-                "theta %g, phi %g, r %g AU; integration stops there\n", re.exits_at_undetermined, re.u_theta,
-                re.u_phi, re.u_r);
+                "theta %g, phi %g, r %g AU; integration %s\n", re.exits_at_undetermined, re.u_theta,
+                re.u_phi, re.u_r,
+                cfg.physics.heliosheath_reentry == "count" ? "continues behind it (heliosheath_reentry = \"count\")"
+                                                           : "stops there");
   // Supersonic (region 4) pockets inside the heliosheath are skipped by the
   // integration; list them so the region file can be checked.
   if (!pockets.empty()) {

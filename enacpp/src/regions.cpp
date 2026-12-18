@@ -40,7 +40,7 @@ RadialLimits compute_radial_limits(const RunConfig& cfg, const Field3D<std::int1
   return L;
 }
 
-int heliosheath_exit(const RunConfig& cfg, const Field3D<std::int16_t>& region, int t, int p) {
+int first_heliosheath_exit(const RunConfig& cfg, const Field3D<std::int16_t>& region, int t, int p) {
   const Grid& g = cfg.grid;
   const int k0 = std::max(0, g.k_of(cfg.r_lower)), k1 = std::min(g.nr - 1, g.k_of(cfg.r_upper));
   bool inside = false;
@@ -53,13 +53,22 @@ int heliosheath_exit(const RunConfig& cfg, const Field3D<std::int16_t>& region, 
   return k1 + 1;
 }
 
+int heliosheath_exit(const RunConfig& cfg, const Field3D<std::int16_t>& region, int t, int p) {
+  // heliosheath_reentry = "count": no exit inside the window (re-entered heliosheath emits too)
+  if (cfg.physics.heliosheath_reentry == "count") {
+    const Grid& g = cfg.grid;
+    return std::min(g.nr - 1, g.k_of(cfg.r_upper)) + 1;
+  }
+  return first_heliosheath_exit(cfg, region, t, p);
+}
+
 std::vector<HeliosheathPocket> heliosheath_pockets(const RunConfig& cfg, const Field3D<std::int16_t>& region) {
   const Grid& g = cfg.grid;
   const int k0 = std::max(0, g.k_of(cfg.r_lower));
   std::vector<HeliosheathPocket> out;
   for (int t = 0; t < g.ntheta; ++t)
     for (int p = 0; p < g.nphi; ++p) {
-      const int kx = heliosheath_exit(cfg, region, t, p);  // pockets lie before the exit
+      const int kx = first_heliosheath_exit(cfg, region, t, p);  // pockets lie before the exit
       auto hs = [&](int k) { return region(t, p, k) == kInnerHS || region(t, p, k) == kOpenHS; };
       bool inside = false;
       for (int k = k0; k < kx; ++k) {
@@ -82,7 +91,7 @@ ReentryStats count_reentries(const RunConfig& cfg, const Field3D<std::int16_t>& 
   for (int t = 0; t < g.ntheta; ++t)
     for (int p = 0; p < g.nphi; ++p) {
       long n = 0;
-      const int kx = heliosheath_exit(cfg, region, t, p);
+      const int kx = first_heliosheath_exit(cfg, region, t, p);
       if (kx <= k1 && region(t, p, kx) == kUndetermined) {
         if (!st.exits_at_undetermined) { st.u_theta = t * g.dtheta; st.u_phi = p * g.dphi; st.u_r = g.r(kx); }
         ++st.exits_at_undetermined;
@@ -117,7 +126,7 @@ std::string reentry_details(const RunConfig& cfg, const Field3D<std::int16_t>& r
   long by_region[8] = {0, 0, 0, 0, 0, 0, 0, 0};
   for (int t = 0; t < g.ntheta; ++t)
     for (int p = 0; p < g.nphi; ++p) {
-      const int kx = heliosheath_exit(cfg, region, t, p);
+      const int kx = first_heliosheath_exit(cfg, region, t, p);
       if (kx > k1) continue;
       int before = 0, after = 0;
       for (int k = k0; k < kx; ++k) before += region(t, p, k) == kInnerHS || region(t, p, k) == kOpenHS;
